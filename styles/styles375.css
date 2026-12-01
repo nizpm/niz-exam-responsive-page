@@ -1677,7 +1677,7 @@
 
 
 @media screen and (min-width: 375px) {
-  .nav_dektop {
+  .nav_desktop {
     display: none;
   }
 }
@@ -1689,7 +1689,7 @@
   }
 
 
-  .nav_dektop {
+  .nav_desktop {
     display: none;
   }
 
