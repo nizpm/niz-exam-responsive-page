@@ -40,7 +40,7 @@
   }
 
 
-  .header .container .logo h1{
+  .header .container .logo .logo_text{
     color: #FFF;
     display: block;
     font-size: 25px;
