@@ -45,7 +45,7 @@ for (let i = 0; i < dropNav375.length; i++) {
 
 
 
-// Portfolio: filtro por pais
+// Portfolio: filtro por pais con transicion suave
 const filtros = [
   { boton: document.querySelector("#all"), clase: null },
   { boton: document.querySelector("#canada"), clase: "canada" },
@@ -53,28 +53,90 @@ const filtros = [
   { boton: document.querySelector("#australia"), clase: "australia" },
   { boton: document.querySelector("#germany"), clase: "alemania" },
 ]
-const items = document.querySelectorAll(".card.canada, .card.dubai, .card.australia, .card.alemania")
-const temporizadores = new WeakMap()
+const galeria = document.querySelector(".portfolio .container .gallery")
+const items = [...galeria.querySelectorAll(".card")]
 
-function mostrar(item, visible) {
-  clearTimeout(temporizadores.get(item))
+const reducirMovimiento = matchMedia("(prefers-reduced-motion: reduce)").matches
+const MS_SALIDA = reducirMovimiento ? 0 : 250
+const MS_MOVER = reducirMovimiento ? 0 : 450
+const MS_ENTRADA = reducirMovimiento ? 0 : 350
+const SUAVE = "cubic-bezier(0.2, 0.8, 0.2, 1)"
 
-  if (visible) {
-    item.classList.remove("display_none")
-    temporizadores.set(item, setTimeout(() => {
-      item.classList.remove("desactive")
-      item.classList.add("active")
-    }, 100))
-  } else {
-    item.classList.remove("active")
-    item.classList.add("desactive")
-    temporizadores.set(item, setTimeout(() => item.classList.add("display_none"), 500))
-  }
+let animacionesActivas = []
+let versionFiltro = 0
+
+function animar(el, frames, opciones) {
+  const a = el.animate(frames, opciones)
+  animacionesActivas.push(a)
+  return a
 }
 
-function activar(filtro) {
+// true si todas terminaron, false si alguna se cancelo
+function esperar(animaciones) {
+  return Promise.all(animaciones.map(a => a.finished)).then(() => true, () => false)
+}
+
+async function activar(filtro) {
   filtros.forEach(f => f.boton.classList.toggle("foco_active", f === filtro))
-  items.forEach(item => mostrar(item, !filtro.clase || item.classList.contains(filtro.clase)))
+
+  const miVersion = ++versionFiltro
+  animacionesActivas.forEach(a => a.cancel())
+  animacionesActivas = []
+
+  const debeVerse = c => !filtro.clase || c.classList.contains(filtro.clase)
+  const visibles = items.filter(c => !c.classList.contains("display_none"))
+  const salen = visibles.filter(c => !debeVerse(c))
+  const quedan = visibles.filter(debeVerse)
+  const entran = items.filter(c => c.classList.contains("display_none") && debeVerse(c))
+
+  if (!salen.length && !entran.length) return
+
+  // 1. Las tarjetas que sobran se desvanecen
+  if (salen.length && MS_SALIDA) {
+    const salidas = salen.map(c => animar(c, [
+      { opacity: 1, transform: "scale(1)" },
+      { opacity: 0, transform: "scale(0.92)" },
+    ], { duration: MS_SALIDA, easing: "ease-out", fill: "forwards" }))
+
+    if (!(await esperar(salidas)) || miVersion !== versionFiltro) return
+  }
+
+  // 2. Mide, reacomoda y anima el cambio de lugar (tecnica FLIP)
+  const altoAntes = galeria.offsetHeight
+  const antes = quedan.map(c => c.getBoundingClientRect())
+
+  salen.forEach(c => c.classList.add("display_none"))
+  entran.forEach(c => c.classList.remove("display_none"))
+  animacionesActivas.forEach(a => a.cancel())
+  animacionesActivas = []
+
+  const despues = quedan.map(c => c.getBoundingClientRect())
+  const altoDespues = galeria.offsetHeight
+
+  quedan.forEach((c, i) => {
+    const dx = antes[i].left - despues[i].left
+    const dy = antes[i].top - despues[i].top
+    if (dx || dy) {
+      animar(c, [
+        { transform: `translate(${dx}px, ${dy}px)` },
+        { transform: "translate(0, 0)" },
+      ], { duration: MS_MOVER, easing: SUAVE })
+    }
+  })
+
+  // 3. Las nuevas aparecen con un fundido
+  entran.forEach(c => animar(c, [
+    { opacity: 0, transform: "scale(0.92)" },
+    { opacity: 1, transform: "scale(1)" },
+  ], { duration: MS_ENTRADA, delay: MS_MOVER * 0.4, easing: "ease-out", fill: "backwards" }))
+
+  // La galeria cambia de alto suavemente, para que lo de abajo no brinque
+  if (altoAntes !== altoDespues) {
+    animar(galeria, [
+      { height: `${altoAntes}px` },
+      { height: `${altoDespues}px` },
+    ], { duration: MS_MOVER, easing: SUAVE })
+  }
 }
 
 filtros.forEach(f => f.boton.addEventListener("click", () => activar(f)))
@@ -88,24 +150,30 @@ const totalSlides = control.length
 let posicion = 0
 let timerSlider
 let timerReinicio
+let arrastrandoSlider = false
+let inicioSliderX = 0
+let dxSlider = 0
 
 // Distancia real entre dos tarjetas (incluye el gap)
 function pasoSlider() {
   return slider.children[1].offsetLeft - slider.children[0].offsetLeft
 }
 
+function ponerTransform(px, conAnimacion) {
+  slider.classList.toggle("transition", conAnimacion)
+  slider.style.transform = `translateX(${px}px)`
+}
+
 function irA(indice) {
   clearTimeout(timerReinicio)
   posicion = indice
-  slider.classList.add("transition")
-  slider.style.transform = `translateX(-${pasoSlider() * posicion}px)`
+  ponerTransform(-pasoSlider() * posicion, true)
   control.forEach((c, i) => c.classList.toggle("foco", i === posicion % totalSlides))
 
   // Al llegar a las tarjetas duplicadas, vuelve al inicio sin animacion
   if (posicion === totalSlides) {
     timerReinicio = setTimeout(() => {
-      slider.classList.remove("transition")
-      slider.style.transform = "translateX(0px)"
+      ponerTransform(0, false)
       posicion = 0
     }, 500)
   }
@@ -113,7 +181,9 @@ function irA(indice) {
 
 function iniciarAutoplaySlider() {
   clearInterval(timerSlider)
-  timerSlider = setInterval(() => irA(posicion + 1), 3000)
+  timerSlider = setInterval(() => {
+    if (!arrastrandoSlider) irA(posicion + 1)
+  }, 3000)
 }
 
 control.forEach((c, i) => c.addEventListener("click", () => {
@@ -121,10 +191,54 @@ control.forEach((c, i) => c.addEventListener("click", () => {
   iniciarAutoplaySlider()
 }))
 
-window.addEventListener("resize", () => {
-  slider.classList.remove("transition")
-  slider.style.transform = `translateX(-${pasoSlider() * posicion}px)`
+// Arrastre con mouse y tactil
+slider.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "mouse" && e.button !== 0) return
+
+  clearInterval(timerSlider)
+  clearTimeout(timerReinicio)
+  if (posicion === totalSlides) posicion = 0
+  ponerTransform(-pasoSlider() * posicion, false)
+
+  arrastrandoSlider = true
+  inicioSliderX = e.clientX
+  dxSlider = 0
+  slider.style.cursor = "grabbing"
+  slider.setPointerCapture(e.pointerId)
 })
+
+slider.addEventListener("pointermove", (e) => {
+  if (!arrastrandoSlider) return
+  dxSlider = e.clientX - inicioSliderX
+
+  // Cambia a la copia del final (y viceversa) para poder arrastrar hacia ambos lados
+  if (dxSlider > 0 && posicion === 0) posicion = totalSlides
+  else if (dxSlider < 0 && posicion === totalSlides) posicion = 0
+
+  ponerTransform(-pasoSlider() * posicion + dxSlider, false)
+})
+
+function soltarSlider() {
+  if (!arrastrandoSlider) return
+  arrastrandoSlider = false
+  slider.style.cursor = "grab"
+
+  const umbral = pasoSlider() * 0.2
+  if (dxSlider < -umbral) irA(posicion + 1)
+  else if (dxSlider > umbral) irA(posicion - 1)
+  else irA(posicion)
+
+  iniciarAutoplaySlider()
+}
+
+slider.addEventListener("pointerup", soltarSlider)
+slider.addEventListener("pointercancel", soltarSlider)
+slider.addEventListener("dragstart", (e) => e.preventDefault())
+slider.style.touchAction = "pan-y"
+slider.style.userSelect = "none"
+slider.style.cursor = "grab"
+
+window.addEventListener("resize", () => ponerTransform(-pasoSlider() * posicion, false))
 
 iniciarAutoplaySlider()
 
