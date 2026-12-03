@@ -1081,13 +1081,22 @@
 
   .team .container .cards_container .card_team .image_card{
     width: 100%;
-    display: inline-block;
+    display: block;
+    overflow: hidden;
+    aspect-ratio: 1 / 1;
   }
 
 
-  .team .container .cards_container .image_card:hover{
+  .team .container .cards_container .card_team .image_card img{
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: transform 0.4s;
+  }
+
+
+  .team .container .cards_container .card_team .image_card:hover img{
     transform: scale(1.1);
-    transition: all 0.4s;
   }
 
 
