@@ -1,5 +1,7 @@
 # PrimeProperty - Responsive Real Estate Landing Page
 
+**Live demo:** https://nizpm.github.io/niz-exam-responsive-page/
+
 A responsive landing page for a real estate agency, built with HTML, CSS and vanilla JavaScript. No frameworks or libraries.
 
 ## Features
